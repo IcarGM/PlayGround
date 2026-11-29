@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Web Swinger</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#081326;font-family:Impact,"Arial Black",sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}.hud{position:absolute;left:0;right:0;top:0;height:82px;display:flex;justify-content:space-between;align-items:flex-start;padding:18px 24px;color:white;pointer-events:none;text-shadow:3px 3px 0 #14213d}.title{font-size:24px;letter-spacing:1px}.title b{color:#ffce45}.stats{text-align:right;font-size:17px}.stats div{margin-bottom:5px}.controls{position:absolute;right:20px;bottom:22px;color:#dbeaff;font:700 13px Arial;text-align:right;opacity:.85}.touch{display:none;position:absolute;left:0;right:0;bottom:18px;justify-content:space-between;padding:0 18px;pointer-events:none}.touch button{pointer-events:auto;width:82px;height:82px;border:3px solid rgba(255,255,255,.8);border-radius:50%;background:rgba(12,28,60,.72);color:white;font:900 18px Arial;backdrop-filter:blur(4px)}.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,10,24,.42);color:white}.card{text-align:center;text-shadow:3px 3px 0 #14213d}.card h1{font-size:54px;margin:0 0 5px;letter-spacing:2px}.card h1 span{color:#ef3340}.card p{font:700 17px Arial;margin:10px 0 20px}.card button{border:0;border-radius:8px;padding:15px 28px;background:#ef3340;color:white;font:900 20px Arial;box-shadow:0 6px 0 #a91c27;cursor:pointer}@media(pointer:coarse),(max-width:700px){.touch{display:flex}.controls{display:none}.hud{padding:12px 14px}.title{font-size:19px}.stats{font-size:14px}.card h1{font-size:40px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><div class="title"><b>WEB</b> SWINGER</div><div class="stats"><div>SCORE <span id="score">0000</span></div><div>BEST <span id="best">0000</span></div></div></div>
+<div class="controls">MOVE: ← → / A D<br>SWING: SPACE</div>
+<div class="touch"><button id="left">◀</button><button id="swing">WEB</button><button id="right">▶</button></div>
+<div class="overlay" id="overlay"><div class="card"><h1>WEB <span>SWINGER</span></h1><p>Swing through the city — avoid rooftops!</p><button id="start">START SWINGING</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR,started=false,gameOver=false,frame=0,last=0,score=0,best=+(localStorage.webBest||0);
+const keys={};let particles=[];
+const player={x:180,y:220,vx:0,vy:0,r:18,rot:0};
+let buildings=[],anchor=null,web=null;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();document.getElementById('best').textContent=String(best).padStart(4,'0');
+function init(){score=0;player.x=W*.18;player.y=H*.38;player.vx=3.2;player.vy=0;anchor=null;web=null;particles=[];buildings=[];let x=-80;while(x<W+500){let bw=120+Math.random()*110,bh=145+Math.random()*170;bld={x,bw,h:bh};buildings.push(bld);x+=bw+20+Math.random()*30}gameOver=false;frame=0}
+function groundY(b){return H-b.h}
+function findAnchor(){let px=player.x,py=player.y;let best=null,bd=0;for(const b of buildings){let top=groundY(b);if(b.x-bwGap(b)<px&&b.x+b.bw+bwGap(b)>px&&top<py-30){if(!best||top>bd){bd=top;best=b}}}return best?{x:Math.max(best.x+18,Math.min(px,best.x+best.bw-18)),y:bd}:null}
+function bwGap(b){return 0}
+function shoot(){if(!anchor){anchor=findAnchor();if(anchor){anchor.x=anchor.x+0;anchor.y=anchor.y-50;web={x:player.x,y:player.y}}}}
+function update(dt){frame++;let speed=dt*60/16.667;if(!gameOver){player.vx+=.035*speed;player.vx=Math.min(player.vx,7);if(keys.ArrowLeft||keys.KeyA)player.vx-=.12*speed;if(keys.ArrowRight||keys.KeyD)player.vx+=.12*speed;
+if(anchor){let dx=anchor.x-player.x,dy=anchor.y-player.y,d=Math.sqrt(dx*dx+dy*dy)||1;let len=Math.max(115,d);let tension=(d-len)*.018*speed;if(d>len){player.vx+=(dx/d)*tension*2;player.vy+=(dy/d)*tension*2}}player.vy+=.28*speed;player.vx*=Math.pow(.998,speed);player.vy*=Math.pow(.999,speed);player.x+=player.vx*speed;player.y+=player.vy*speed;player.rot=Math.atan2(player.vy,player.vx)+Math.PI/2;
+for(const b of buildings){let y=groundY(b);if(player.x+player.r>b.x&&player.x-player.r<b.x+b.bw&&player.y+player.r>y){end();break}}
+if(player.y>H+60||player.x<-100||player.x>W+180){end()}
+let shift=0;if(player.x>W*.38){shift=player.x-W*.38;player.x-=shift;for(const b of buildings)b.x-=shift;if(anchor)anchor.x-=shift;if(web)web.x-=shift;score+=Math.floor(shift*.12)}while(buildings.length&&buildings[0].x+buildings[0].bw<-100){buildings.shift()}let right=buildings.length?buildings[buildings.length-1].x+buildings[buildings.length-1].bw:-100;while(right<W+500){let bw=120+Math.random()*110,bh=145+Math.random()*190;buildings.push({x:right+20+Math.random()*35,bw,h:bh});right+=bw+20+Math.random()*35}}
+}
+function end(){if(gameOver)return;gameOver=true;anchor=null;score=Math.max(0,score);if(score>best){best=score;localStorage.webBest=best}document.getElementById('best').textContent=String(best).padStart(4,'0');setTimeout(showOver,450)}
+function showOver(){const o=document.getElementById('overlay');o.style.display='flex';o.queryStatement=o.querySelector('.card p');o.queryStatement.textContent='Score '+String(score).padStart(4,'0')+' — hit START to retry';}
+function draw(){ctx.clearRect(0,0,W,H);let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#102958');g.addColorStop(.55,'#1d5d86');g.addColorStop(1,'#f0a55c');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ctx.fillStyle='rgba(255,220,150,.12)';ctx.beginPath();ctx.arc(W*.82,H*.22,58,0,7);ctx.fill();ctx.fillStyle='#ffc65b';ctx.beginPath();ctx.arc(W*.82,H*.22,38,0,7);ctx.fill();
+ctx.fillStyle='#17324c';for(let i=0;i<18;i++){let x=(i*137-frame*.18)%(W+180)-90,h=90+(i*47%130);ctx.fillRect(x,H-h-105,100,h)}
+for(const b of buildings){let y=groundY(b);ctx.fillStyle='#14243a';ctx.fillRect(b.x,y,b.bw,b.h);ctx.fillStyle='#1e3550';ctx.fillRect(b.x+8,y+10,b.bw-16,8);ctx.fillStyle='#9ec9ce';for(let yy=y+25;yy<y+b.h-10;yy+=28)for(let xx=b.x+18;xx<b.x+b.bw-10;xx+=30){if((xx+yy)%3<1.5)ctx.fillRect(xx,yy,13,16)}}
+if(anchor){ctx.strokeStyle='rgba(235,245,255,.95)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(anchor.x,anchor.y);ctx.lineTo(player.x,player.y);ctx.stroke();ctx.fillStyle='#dcefff';ctx.beginPath();ctx.arc(anchor.x,anchor.y,4,0,7);ctx.fill()}
+ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.rot);ctx.fillStyle='#d91f2d';ctx.beginPath();ctx.ellipse(0,0,15,22,0,0,7);ctx.fill();ctx.fillStyle='#ef3340';ctx.beginPath();ctx.arc(0,-20,10,0,7);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(-7,-24);ctx.lineTo(-3,-19);ctx.lineTo(-7,-17);ctx.fill();ctx.beginPath();ctx.moveTo(7,-24);ctx.lineTo(3,-19);ctx.lineTo(7,-17);ctx.fill();ctx.fillStyle='#b31525';ctx.fillRect(-11,8,22,5);ctx.restore();
+document.getElementById('score').textContent=String(score).padStart(4,'0')}
+function loop(t){let dt=Math.min(32,t-last||16.67);last=t;update(dt);draw();requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.prevent.preventDefault?.();shoot()}});addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')anchor=null});
+canvas.addEventListener('pointerdown',e=>{shoot()});canvas.addEventListener('pointerup',()=>anchor=null);document.getElementById('swing').addEventListener('pointerdown',e=>{e.preventDefault();shoot()});document.getElementById('swing').addEventListener('pointerup',()=>anchor=null);document.getElementById('left').addEventListener('pointerdown',()=>keys.ArrowLeft=true);document.getElementById('left').addEventListener('pointerup',()=>keys.ArrowLeft=false);document.getElementById('right').addEventListener('pointerdown',()=>keys.ArrowRight=true);document.getElementById('right').addEventListener('pointerup',()=>keys.ArrowRight=false);
+document.getElementById('start').onclick=()=>{document.getElementById('overlay').style.display='none';init();started=true};init();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
